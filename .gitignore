@@ -1,0 +1,4 @@
+dbas-backend/venv/
+dbas-frontend1/node_modules/
+**/__pycache__/
+*.pyc
