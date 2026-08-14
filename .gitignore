@@ -1,4 +1,47 @@
+# =========================
+# Python
+# =========================
 dbas-backend/venv/
-dbas-frontend1/node_modules/
 **/__pycache__/
 *.pyc
+*.pyo
+
+# =========================
+# Environment / Secrets
+# =========================
+.env
+.env.*
+!.env.example
+
+# =========================
+# SQLite / Local Database
+# =========================
+*.db
+*.sqlite
+*.sqlite3
+
+# =========================
+# Node / React
+# =========================
+dbas-frontend1/node_modules/
+dbas-frontend1/dist/
+
+# =========================
+# PyInstaller
+# =========================
+dbas-native-host/build/
+dbas-native-host/dist/
+*.spec
+
+# =========================
+# Logs
+# =========================
+*.log
+
+# =========================
+# OS / Editor
+# =========================
+.DS_Store
+Thumbs.db
+**/desktop.ini
+.vscode/

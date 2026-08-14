@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "DBAS Device Identity",
+  "version": "1.0.0",
+  "description": "Device identity extension for the DBAS project.",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "http://localhost:5173/*",
+    "http://127.0.0.1:8000/*"
+   
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost:5173/*"
+      ],
+      "js": [
+        "content.js"
+      ]
+    }
+  ],
+  "action": {
+    "default_title": "DBAS Device Identity"
+  }
+}

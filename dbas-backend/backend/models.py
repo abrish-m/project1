@@ -11,6 +11,12 @@ class User(Base):
 
     password = Column(String)
 
-    canvas_hash = Column(String)
+    canvas_hash = Column(String, nullable=True)
+
+    device_id = Column(String, nullable=True)
+
+    role = Column(String, default="user")
+
+    status = Column(String, default="active")
 
     created_at = Column(DateTime, default=datetime.utcnow)

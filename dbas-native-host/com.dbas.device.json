@@ -1,0 +1,9 @@
+{
+  "name": "com.dbas.device",
+  "description": "DBAS device identification native host",
+  "path": "C:\\Users\\Dell 7300\\OneDrive\\Desktop\\Dbas\\dbas-native-host\\dist\\dbas_native_host.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://hbnjbbaifbgmlfdchkdcdhpiaanengdb/"
+  ]
+}
