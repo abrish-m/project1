@@ -13,16 +13,16 @@ from routers.admin import router as admin_router
 app = FastAPI()
 
 
-# =========================
+# ======================================================
 # CORS
-# =========================
+# ======================================================
 
 origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:5174",
     "http://127.0.0.1:5174",
-    "http://192.168.29.247:5173",
+    
 ]
 
 app.add_middleware(
@@ -34,63 +34,67 @@ app.add_middleware(
 )
 
 
-# =========================
+# ======================================================
 # ADMIN ROUTER
-# =========================
+# ======================================================
 
 app.include_router(admin_router)
 
 
-# =========================
+# ======================================================
 # DATABASE
-# =========================
+# ======================================================
 
 Base.metadata.create_all(bind=engine)
 
 
-# =========================
+# ======================================================
 # DEFAULT ADMIN
-# =========================
+# ======================================================
 
 def create_default_admin():
 
     db = next(get_db())
 
-    admin = db.query(User).filter(
-        User.email == ADMIN_EMAIL
-    ).first()
+    try:
 
-    if admin is None:
+        admin = db.query(User).filter(
+            User.email == ADMIN_EMAIL
+        ).first()
 
-        hashed_password = bcrypt.hashpw(
-            ADMIN_PASSWORD.encode("utf-8"),
-            bcrypt.gensalt()
-        ).decode("utf-8")
+        if admin is None:
 
-        admin = User(
-            email=ADMIN_EMAIL,
-            password=hashed_password,
-            role="admin",
-            status="active",
-            canvas_hash=None,
-            device_id=None,
-        )
+            hashed_password = bcrypt.hashpw(
+                ADMIN_PASSWORD.encode("utf-8"),
+                bcrypt.gensalt()
+            ).decode("utf-8")
 
-        db.add(admin)
-        db.commit()
+            admin = User(
+                email=ADMIN_EMAIL,
+                password=hashed_password,
+                role="admin",
+                status="active",
+                canvas_hash=None,
+                device_id=None,
+            )
 
-        print("✅ Default admin account created.")
+            db.add(admin)
+            db.commit()
 
-    else:
+            print("Default admin account created.")
 
-        print("✅ Default admin already exists.")
+        else:
 
-    db.close()
+            print("Default admin already exists.")
+
+    finally:
+
+        db.close()
 
 
-# =========================
+# ======================================================
 # STARTUP
-# =========================
+# ======================================================
 
 @app.on_event("startup")
 def startup():
@@ -98,9 +102,9 @@ def startup():
     create_default_admin()
 
 
-# =========================
+# ======================================================
 # ROOT
-# =========================
+# ======================================================
 
 @app.get("/")
 def root():
@@ -110,9 +114,9 @@ def root():
     }
 
 
-# =========================
+# ======================================================
 # USER LOGIN
-# =========================
+# ======================================================
 
 @app.post("/login")
 def login(
@@ -127,18 +131,18 @@ def login(
     print("===================================\n")
 
 
-    # =========================
+    # ==================================================
     # FIND USER
-    # =========================
+    # ==================================================
 
     existing = db.query(User).filter(
         User.email == user.email
     ).first()
 
 
-    # =========================
+    # ==================================================
     # FIRST LOGIN
-    # =========================
+    # ==================================================
 
     if existing is None:
 
@@ -167,9 +171,9 @@ def login(
         }
 
 
-    # =========================
+    # ==================================================
     # ACCOUNT STATUS
-    # =========================
+    # ==================================================
 
     if existing.status == "disabled":
 
@@ -180,9 +184,9 @@ def login(
         }
 
 
-    # =========================
+    # ==================================================
     # PASSWORD CHECK
-    # =========================
+    # ==================================================
 
     password_correct = bcrypt.checkpw(
         user.password.encode("utf-8"),
@@ -198,19 +202,16 @@ def login(
         }
 
 
-    # =========================
+    # ==================================================
     # ADMIN CHECK
-    # =========================
+    # ==================================================
     #
-    # IMPORTANT:
-    # Check the role BEFORE checking
-    # the device.
+    # Check administrator role BEFORE device check.
     #
-    # This prevents an administrator
-    # entering the normal User Login
-    # page from receiving a misleading
-    # "Device mismatch" message.
-    # =========================
+    # This ensures that an administrator entering the
+    # normal User Login page receives the correct message
+    # instead of a misleading device mismatch.
+    # ==================================================
 
     if existing.role == "admin":
 
@@ -226,9 +227,9 @@ def login(
         }
 
 
-    # =========================
+    # ==================================================
     # DEVICE DEBUG CHECK
-    # =========================
+    # ==================================================
 
     print("\n========== DEVICE CHECK ==========")
     print("User:", existing.email)
@@ -265,9 +266,9 @@ def login(
     print("==================================\n")
 
 
-    # =========================
+    # ==================================================
     # DEVICE CHECK
-    # =========================
+    # ==================================================
 
     if existing.device_id != user.device_id:
 
@@ -278,24 +279,12 @@ def login(
         }
 
 
-    # =========================
+    # ==================================================
     # LOGIN SUCCESS
-    # =========================
+    # ==================================================
 
     print("Login Successful")
 
     return {
         "message": "Login Successful"
     }
-
-
-# =========================
-# GET USERS
-# =========================
-
-@app.get("/users")
-def get_users(
-    db: Session = Depends(get_db)
-):
-
-    return db.query(User).all()

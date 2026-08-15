@@ -8,14 +8,93 @@ from models import User
 from schemas import AdminLoginRequest, UserResponse
 from security import create_access_token, verify_token
 
+
 router = APIRouter()
 
 security = HTTPBearer()
 
 
-# =========================
+# ======================================================
+# REQUIRE ACTIVE ADMIN
+# ======================================================
+
+def require_admin(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+
+    token = credentials.credentials
+
+    # --------------------------------------------------
+    # VERIFY JWT
+    # --------------------------------------------------
+
+    payload = verify_token(token)
+
+    if payload is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token"
+        )
+
+    # --------------------------------------------------
+    # CHECK ROLE IN TOKEN
+    # --------------------------------------------------
+
+    if payload.get("role") != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. Admins only."
+        )
+
+    # --------------------------------------------------
+    # GET ADMIN FROM DATABASE
+    # --------------------------------------------------
+
+    email = payload.get("sub")
+
+    if not email:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token"
+        )
+
+    admin = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    if admin is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Administrator account not found"
+        )
+
+    # --------------------------------------------------
+    # CHECK CURRENT ACCOUNT STATUS
+    # --------------------------------------------------
+
+    if admin.status == "disabled":
+        raise HTTPException(
+            status_code=403,
+            detail="Administrator account is disabled"
+        )
+
+    # --------------------------------------------------
+    # CHECK CURRENT DATABASE ROLE
+    # --------------------------------------------------
+
+    if admin.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. You are no longer an administrator."
+        )
+
+    return admin
+
+
+# ======================================================
 # ADMIN LOGIN
-# =========================
+# ======================================================
 
 @router.post("/admin/login")
 def admin_login(
@@ -32,13 +111,19 @@ def admin_login(
             "message": "Admin account not found"
         }
 
-    # Check account status
+    # --------------------------------------------------
+    # CHECK ACCOUNT STATUS
+    # --------------------------------------------------
+
     if existing.status == "disabled":
         return {
             "message": "Account disabled. This administrator account is disabled."
         }
 
-    # Check password
+    # --------------------------------------------------
+    # CHECK PASSWORD
+    # --------------------------------------------------
+
     if not bcrypt.checkpw(
         admin.password.encode("utf-8"),
         existing.password.encode("utf-8")
@@ -47,13 +132,19 @@ def admin_login(
             "message": "Invalid password"
         }
 
-    # Check admin role
+    # --------------------------------------------------
+    # CHECK ADMIN ROLE
+    # --------------------------------------------------
+
     if existing.role != "admin":
         return {
             "message": "Access denied. You are not an administrator."
         }
 
-    # Create JWT
+    # --------------------------------------------------
+    # CREATE JWT
+    # --------------------------------------------------
+
     access_token = create_access_token(
         data={
             "sub": existing.email,
@@ -68,60 +159,14 @@ def admin_login(
     }
 
 
-# =========================
+# ======================================================
 # VERIFY ADMIN TOKEN
-# =========================
+# ======================================================
 
 @router.get("/admin/verify")
 def verify_admin(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    admin: User = Depends(require_admin)
 ):
-
-    token = credentials.credentials
-
-    payload = verify_token(token)
-
-    # Invalid / expired JWT
-    if payload is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired token"
-        )
-
-    # Check role inside JWT
-    if payload.get("role") != "admin":
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied. Admins only."
-        )
-
-    # Check that the administrator still exists
-    email = payload.get("sub")
-
-    admin = db.query(User).filter(
-        User.email == email
-    ).first()
-
-    if admin is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Administrator account not found"
-        )
-
-    # Check whether admin was disabled after login
-    if admin.status == "disabled":
-        raise HTTPException(
-            status_code=403,
-            detail="Administrator account is disabled"
-        )
-
-    # Check role in database as well
-    if admin.role != "admin":
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied. You are no longer an administrator."
-        )
 
     return {
         "valid": True,
@@ -130,34 +175,18 @@ def verify_admin(
     }
 
 
-# =========================
+# ======================================================
 # GET ALL USERS
-# =========================
+# ======================================================
 
 @router.get(
     "/admin/users",
     response_model=list[UserResponse]
 )
 def get_all_users(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    admin: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
-
-    token = credentials.credentials
-
-    payload = verify_token(token)
-
-    if payload is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired token"
-        )
-
-    if payload.get("role") != "admin":
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied. Admins only."
-        )
 
     users = db.query(User).all()
 
@@ -175,42 +204,32 @@ def get_all_users(
     ]
 
 
-# =========================
+# ======================================================
 # ENABLE / DISABLE USER
-# =========================
+# ======================================================
 
 @router.put("/admin/users/{user_id}/status")
 def update_user_status(
     user_id: int,
     status: str,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    admin: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
 
-    token = credentials.credentials
+    # --------------------------------------------------
+    # VALIDATE STATUS
+    # --------------------------------------------------
 
-    payload = verify_token(token)
-
-    if payload is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired token"
-        )
-
-    if payload.get("role") != "admin":
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied. Admins only."
-        )
-
-    # Validate status
     if status not in ["active", "disabled"]:
         raise HTTPException(
             status_code=400,
             detail="Status must be 'active' or 'disabled'"
         )
 
-    # Find user
+    # --------------------------------------------------
+    # FIND USER
+    # --------------------------------------------------
+
     user = db.query(User).filter(
         User.id == user_id
     ).first()
@@ -221,14 +240,12 @@ def update_user_status(
             detail="User not found"
         )
 
-    # =========================
+    # --------------------------------------------------
     # PREVENT ADMIN SELF-DISABLE
-    # =========================
-
-    admin_email = payload.get("sub")
+    # --------------------------------------------------
 
     if (
-        user.email == admin_email
+        user.email == admin.email
         and
         user.role == "admin"
         and
@@ -239,7 +256,10 @@ def update_user_status(
             detail="Administrators cannot disable themselves."
         )
 
-    # Update status
+    # --------------------------------------------------
+    # UPDATE STATUS
+    # --------------------------------------------------
+
     user.status = status
 
     db.commit()
@@ -252,34 +272,21 @@ def update_user_status(
     }
 
 
-# =========================
+# ======================================================
 # PROMOTE USER TO ADMIN
-# =========================
+# ======================================================
 
 @router.put("/admin/users/{user_id}/promote")
 def promote_user_to_admin(
     user_id: int,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    admin: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
 
-    token = credentials.credentials
+    # --------------------------------------------------
+    # FIND USER
+    # --------------------------------------------------
 
-    payload = verify_token(token)
-
-    if payload is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired token"
-        )
-
-    if payload.get("role") != "admin":
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied. Admins only."
-        )
-
-    # Find user
     user = db.query(User).filter(
         User.id == user_id
     ).first()
@@ -290,20 +297,29 @@ def promote_user_to_admin(
             detail="User not found"
         )
 
-    # Already admin
+    # --------------------------------------------------
+    # ALREADY ADMIN
+    # --------------------------------------------------
+
     if user.role == "admin":
         return {
             "message": "User is already an administrator",
             "email": user.email
         }
 
-    # Promote
+    # --------------------------------------------------
+    # PROMOTE
+    # --------------------------------------------------
+
     user.role = "admin"
 
     db.commit()
     db.refresh(user)
 
-    print("User promoted to admin:", user.email)
+    print(
+        "User promoted to admin:",
+        user.email
+    )
 
     return {
         "message": "User promoted to admin successfully",
